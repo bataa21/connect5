@@ -1,94 +1,124 @@
-/* pwa.js
-   - Service Worker registration
-   - Install button (beforeinstallprompt)
-   - Page view counter
-   - iOS Add-to-Home-Screen hint AFTER a win & from 2nd view+
-*/
+/* pwa.js — SW registration + install prompt + dev hints */
 (() => {
-  // 1) Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker
-        .register('./service-worker.js?v=6')
-        .catch(err => console.log('SW register failed:', err));
-    });
+  // ---------- tiny dev toast UI ----------
+  const styles = `
+  .dev-host{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));
+    transform:translateX(-50%);display:grid;gap:8px;z-index:999999;pointer-events:none}
+  .dev-pill{pointer-events:auto;display:flex;align-items:center;gap:.6rem;
+    padding:10px 14px;border-radius:999px;font:600 14px/1.2 system-ui,Segoe UI,sans-serif;
+    color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;transform:translateY(8px);
+    transition:opacity .18s,transform .18s;max-width:92vw}
+  .dev-pill.show{opacity:1;transform:translateY(0)}
+  .dev-pill--info{background:#1f2937}
+  .dev-pill--warn{background:#92400e}
+  .dev-pill--err {background:#7f1d1d}
+  .dev-x{margin-left:.25rem;border:0;background:transparent;color:#fff;opacity:.8;
+    font-size:16px;cursor:pointer}
+  `;
+  const addCSS = () => {
+    if (document.getElementById('dev-css')) return;
+    const s = document.createElement('style');
+    s.id = 'dev-css'; s.textContent = styles; document.head.appendChild(s);
+  };
+  const host = () => {
+    let h = document.getElementById('dev-host');
+    if (!h) { h = document.createElement('div'); h.id='dev-host'; h.className='dev-host'; document.body.appendChild(h); }
+    return h;
+  };
+  const showDev = (msg, type='info', ms=5500) => {
+    try {
+      addCSS();
+      const pill = document.createElement('div');
+      pill.className = `dev-pill dev-pill--${type}`;
+      const span = document.createElement('span');
+      span.textContent = msg;
+      const btn = document.createElement('button');
+      btn.className = 'dev-x'; btn.title = 'Close'; btn.textContent = '×';
+      pill.appendChild(span); pill.appendChild(btn);
+      host().appendChild(pill);
+      requestAnimationFrame(()=>pill.classList.add('show'));
+      const remove = () => {
+        pill.classList.remove('show');
+        pill.addEventListener('transitionend',()=>pill.remove(),{once:true});
+        setTimeout(()=>{ if (pill.parentNode) pill.remove(); }, 500);
+      };
+      btn.addEventListener('click', remove);
+      if (ms > 0) setTimeout(remove, ms);
+    } catch {}
+  };
+
+  // ---------- environment ----------
+  const isFile = location.protocol === 'file:';
+  const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const hasSW = 'serviceWorker' in navigator;
+
+  if (isFile) {
+    showDev('Local file mode — open via http://localhost to test PWA', 'warn', 8000);
   }
 
-  // 2) Install prompt
-  let deferredPrompt = null;
+  // ---------- Install prompt (Android/Chrome/Edge) ----------
   const installBtn = document.getElementById('installBtn');
+  let deferredPrompt = null;
+  const showInstallBtn = (show) => { if (installBtn) installBtn.style.display = show ? '' : 'none'; };
+  showInstallBtn(false);
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    if (installBtn) installBtn.style.display = '';
+    showInstallBtn(true);
   });
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      try { await deferredPrompt.userChoice; } catch {}
+      deferredPrompt = null;
+      showInstallBtn(false);
+    });
+  }
+  window.addEventListener('appinstalled', () => { showInstallBtn(false); deferredPrompt = null; });
 
-  installBtn?.addEventListener('click', async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    installBtn.style.display = 'none';
-  });
+  // If already installed, hide button
+  if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+    showInstallBtn(false);
+  }
 
-  window.addEventListener('appinstalled', () => {
-    if (installBtn) installBtn.style.display = 'none';
-  });
-
-  // 3) Count views
-  try {
-    const k = 'connect5-views';
-    const n = (parseInt(localStorage.getItem(k) || '0', 10) + 1);
-    localStorage.setItem(k, String(n));
-  } catch {}
-
-  // 4) iOS hint after a WIN, on 2nd+ view, once
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isStandalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.navigator.standalone;
-
-  const views = parseInt(localStorage.getItem('connect5-views') || '0', 10);
-  const seen  = localStorage.getItem('connect5-iosA2HSSeen') === '1';
-
-  if (isIOS && !isStandalone && !seen && views >= 2) {
-    const lang = (localStorage.getItem('xoLanguage') || 'en');
-    const tr = (window.translations && window.translations[lang]) || {};
-    const title  = tr.hintTitle  || 'Connect 5 — Add to Home Screen';
-    const step1  = tr.hintStep1  || '1) Tap Share';
-    const step2  = tr.hintStep2  || '2) Choose “Add to Home Screen”';
-    const footer = tr.hintFooter || 'On iPhone: tap Share, then “Add to Home Screen”.';
-    const okText = tr.gotIt      || 'Got it';
-
-    function showIOSHintModal(){
-      const backdrop = document.createElement('div');
-      backdrop.style.cssText =
-        'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:99999;' +
-        'display:flex;align-items:center;justify-content:center;padding:16px';
-      const card = document.createElement('div');
-      card.style.cssText =
-        'max-width:420px;background:#fff;border-radius:14px;padding:16px 18px;' +
-        'box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#111';
-      card.innerHTML = `
-        <div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">${title}</div>
-        <div style="line-height:1.45;margin-bottom:8px">${step1} • ${step2}</div>
-        <div style="opacity:.8;font-size:.95rem;margin-bottom:12px">${footer}</div>
-        <div style="display:flex;justify-content:flex-end">
-          <button id="a2hs-ok" style="background:#111827;color:#fff;border:0;border-radius:10px;padding:8px 12px;font-weight:700">${okText}</button>
-        </div>`;
-      backdrop.appendChild(card);
-      document.body.appendChild(backdrop);
-      document.getElementById('a2hs-ok').addEventListener('click', () => {
-        backdrop.remove();
-        try { localStorage.setItem('connect5-iosA2HSSeen','1'); } catch {}
+  // ---------- SW registration ----------
+  if (hasSW && !isFile && isSecure) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').then(reg => {
+        if (!navigator.serviceWorker.controller) {
+          showDev('Service Worker registered — reload once to enable offline', 'info', 6000);
+        }
+        reg.addEventListener('updatefound', () => {
+          showDev('Update found — reload to apply', 'info', 6000);
+        });
+      }).catch(err => {
+        showDev('SW register failed — using network only', 'err', 7000);
+        console.debug('SW register failed:', err);
       });
-    }
+    });
+  } else if (!isFile && !hasSW && isSecure) {
+    showDev('This browser does not support Service Workers', 'warn', 6000);
+  }
 
-    window.addEventListener('connect5:win', () => {
-      if (localStorage.getItem('connect5-iosA2HSSeen') === '1') return;
-      if (!localStorage.getItem('connect5.lastWinTs')) return;
-      showIOSHintModal();
-    }, { once: true });
+  // ---------- Manifest reachability ----------
+  const man = document.querySelector('link[rel="manifest"]');
+  if (man && !isFile) {
+    fetch(man.href, { cache: 'no-store' }).then(res => {
+      if (!res.ok) throw new Error('manifest fetch failed: ' + res.status);
+    }).catch(() => showDev('Manifest not found — check manifest.webmanifest path', 'warn', 7000));
+  }
+
+  // ---------- iOS "Add to Home Screen" hint ----------
+  const isiOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  if (isiOS && !isStandalone && !isFile) {
+    let shown = false;
+    try { shown = localStorage.getItem('ios-a2hs-hint-shown') === '1'; } catch {}
+    if (!shown) {
+      showDev('iPhone: Share → "Add to Home Screen"', 'info', 6000);
+      try { localStorage.setItem('ios-a2hs-hint-shown', '1'); } catch {}
+    }
   }
 })();

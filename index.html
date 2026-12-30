@@ -1,15 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="mn">
 <head>
   <meta charset="UTF-8" />
   <title>Connect 5 / 5-ыг холбо</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-
+  <meta name="apple-mobile-web-app-title" content="Connect 5">
   <!-- PWA manifest -->
   <link rel="manifest" href="manifest.webmanifest" type="application/manifest+json">
   <meta name="theme-color" content="#4361ee">
 
-  <!-- Silence Chrome warning (apple-mobile-web-app-capable is deprecated there) -->
   <meta name="mobile-web-app-capable" content="yes">
 
   <!-- Favicons -->
@@ -17,13 +16,13 @@
   <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
   <link rel="shortcut icon" href="icons/favicon.ico">
 
-  <!-- iOS: full-screen + icon + startup images -->
+  <!-- iOS -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Connect 5">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 
-  <!-- iOS splash (portrait) -->
+  <!-- iOS splash -->
   <link rel="apple-touch-startup-image" href="splash/iphone-1290x2796.png"
         media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
   <link rel="apple-touch-startup-image" href="splash/iphone-1179x2556.png"
@@ -49,7 +48,6 @@
   <link rel="apple-touch-startup-image" href="splash/ipad-1536x2048.png"
         media="(device-width:768px) and (device-height:1024px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
 
-  <!-- Confetti -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js" defer></script>
 
   <style>
@@ -58,13 +56,12 @@
     html,body{overflow-x:hidden;overflow-y:auto;background:linear-gradient(135deg,#f5f7fa 0%,#e4e8f0 100%)}
     body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--dark);min-height:100vh;display:flex;flex-direction:column}
     .app{width:100%;max-width:980px;margin:0 auto;padding:12px 14px 20px;display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;min-height:100svh}
-    .board { overflow: visible; }
-    @supports(padding:max(0px)){.app{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}}
+    @supports(padding:max(0px)){.app{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-bottom:max(20px,env(safe-area-inset-bottom))}}
     .topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
     .topbar-left{min-width:0}
     .title{font-size:clamp(1.4rem,3.5vw,2rem);font-weight:800;color:var(--secondary);text-align:center;justify-self:center}
     .top-actions{justify-self:end;display:flex;gap:8px;align-items:center}
-    .select{appearance:none;background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:8px 12px;font-weight:600}
+    .select{appearance:none;background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:8px 12px;font-weight:600;color:var(--dark)}
     .btn{border:none;border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;background:var(--primary);color:#fff;transition:.2s}
     .btn:hover{background:var(--secondary);transform:translateY(-1px)}
     .btn.alt{background:#4cc9f0}
@@ -85,8 +82,7 @@
     .pill--info{background:#eef2ff;color:#1e40af;border-color:#c7d2fe}
     .status{min-height:24px;text-align:center;color:#6c757d;font-style:italic;font-weight:600}
     .board{display:grid;gap:3px;background:#e9ecef;border-radius:8px;padding:5px;width:clamp(280px,92svw,520px);max-width:520px;aspect-ratio:1/1;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(10,minmax(0,1fr));margin-inline:auto}
-    .cell{aspect-ratio:1/1;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:clamp(1.2rem,2.7vw,1.9rem);border-radius:6px;box-shadow:0 2px 4px rgba(0,0,0,.05);cursor:pointer;user-select:none;touch-action:manipulation;will-change:transform;transition:background-color .1s, box-shadow .1s}
-    .cell { position: relative; z-index: 0; line-height: 1; }
+    .cell{aspect-ratio:1/1;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:clamp(1.2rem,2.7vw,1.9rem);border-radius:6px;box-shadow:0 2px 4px rgba(0,0,0,.05);cursor:pointer;user-select:none;touch-action:manipulation;will-change:transform;transition:background-color .1s, box-shadow .1s;position:relative;z-index:0;line-height:1}
     .cell:active{background:#f1f3f5;box-shadow:inset 0 2px 4px rgba(0,0,0,.1)}
     @media(hover:hover){.cell:hover{transform:scale(1.03)}}
     .cell.x{color:var(--success)} .cell.o{color:var(--danger)}
@@ -95,22 +91,30 @@
     @keyframes pulse{from{background:rgba(255,215,0,.2)} to{background:rgba(255,215,0,.4)}}
     @keyframes winPulse{0%{background-color:#f5f7fa}50%{background-color:#caffd1}100%{background-color:#f5f7fa}}
     .win-effect{animation:winPulse .6s ease-in-out 8}
-    .toast-container{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:grid;gap:8px;z-index:99999;pointer-events:none}
+    .toast-container{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:grid;gap:8px;z-index:99999;pointer-events:none}
     .toast{pointer-events:auto;background:#111827;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);font-weight:700;font-size:.95rem;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s}
     .toast.show{opacity:1;transform:translateY(0)}
     .toast--success{background:#065f46}.toast--warning{background:#92400e}.toast--info{background:#1f2937}
     @media(min-width:992px){html,body{overflow:hidden}.app{height:100vh;min-height:100vh;grid-template-rows:auto auto 1fr auto;padding:12px 18px}.board{width:min(62vmin,540px);max-width:60vh}.title{font-size:1.8rem}}
     @media(max-width:360px){.btn,.select,.segmented .seg{padding:7px 10px}.title{font-size:1.2rem}}
+    /* Welcome screen */
+    #welcome-screen{position:fixed;inset:0;background:linear-gradient(135deg,#3a0ca3,#4361ee);display:flex;align-items:center;justify-content:center;z-index:9999;color:#fff;padding:20px}
+    #welcome-screen.hidden{display:none}
+    .welcome-box{text-align:center;background:rgba(255,255,255,.1);padding:28px;border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,.3);max-width:420px}
+    .welcome-box h1{font-size:2rem;margin-bottom:10px}
+    .welcome-box h2{font-size:1.4rem;margin-bottom:12px;opacity:.9}
+    .welcome-box p{opacity:.9;margin-bottom:16px;line-height:1.5}
+    .welcome-box .btn{font-size:1rem;padding:12px 28px}
   </style>
 </head>
 <body>
   <!-- Welcome overlay -->
-  <div id="welcome-screen" style="position:fixed;inset:0;background:linear-gradient(135deg,#3a0ca3,#4361ee);display:none;align-items:center;justify-content:center;z-index:9999;color:#fff;padding:20px">
-    <div class="welcome-box" style="text-align:center;background:rgba(255,255,255,.1);padding:28px;border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,.3)">
-      <h1 style="font-size:2rem;margin-bottom:10px;">Connect 5</h1>
-      <h2 style="font-size:1.6rem;margin-bottom:12px;">5-ыг холбо</h2>
-      <p style="opacity:.9;margin-bottom:16px;">Get five in a row to win!</p>
-      <button class="btn" onclick="hideWelcomeScreen()">Start</button>
+  <div id="welcome-screen">
+    <div class="welcome-box">
+      <h1 data-i18n="welcomeTitle">Connect 5</h1>
+      <h2 data-i18n="title">5-ыг холбо</h2>
+      <p data-i18n="welcomeDesc">5-ыг дараалан холбоод хожно!</p>
+      <button class="btn" id="welcomeStartBtn" data-i18n="start">Эхлэх</button>
     </div>
   </div>
 
@@ -118,26 +122,31 @@
     <div class="topbar">
       <div class="topbar-left"></div>
       <div class="title" id="gameTitle">5-ыг холбо</div>
-      <div class="top-actions">
+            <div class="top-actions">
         <button id="installBtn" class="btn ghost" style="display:none">📲 Install</button>
         <button id="soundToggle" class="btn alt" title="Sound">🔊</button>
-        <select id="languageSelect" class="select">
+        
+        <!-- Хэл сонгох: label нэмэв -->
+        <label for="languageSelect" style="display:none">Хэл / Language</label>
+        <select id="languageSelect" class="select" name="language">
           <option value="mn">Монгол</option>
           <option value="en">English</option>
         </select>
       </div>
     </div>
 
-    <div class="toolbar">
+        <div class="toolbar">
       <div class="group">
         <div class="segmented" id="modeSegment">
-          <div class="seg" id="segFriend">👥 <span class="seg-text">Friend</span></div>
+          <div class="seg" id="segFriend">👥 <span class="seg-text">Найз</span></div>
           <div class="seg active" id="segAI">🤖 <span class="seg-text">AI</span></div>
         </div>
       </div>
       <div class="divider"></div>
       <div class="group">
-        <select id="difficulty" class="select">
+        <!-- Хүндрэлийн түвшин: label нэмэв -->
+        <label for="difficulty" style="display:none">Хүндрэл</label>
+        <select id="difficulty" class="select" name="difficulty">
           <option value="easy">Хялбар</option>
           <option value="medium">Дунд</option>
           <option value="hard" selected>Хэцүү</option>
@@ -145,21 +154,20 @@
       </div>
       <div class="group">
         <button id="resetButton" class="btn">Шинэ</button>
-        <button id="alternateStartButton" class="btn">Ai эхлэх</button>
+        <button id="alternateStartButton" class="btn">AI эхлэх</button>
       </div>
     </div>
 
     <div class="board-wrap">
       <div id="banner" class="notice"></div>
-      <div id="thinking" class="status"></div>
+      <div id="thinking" class="status" aria-live="polite"></div>
       <div id="board" class="board"></div>
     </div>
 
     <div id="toastHost" class="toast-container" aria-live="polite" aria-atomic="true"></div>
   </div>
 
-  <!-- App + PWA (versioned to bust SW cache) -->
-  <script type="module" src="./app.js?v=6"></script>
-  <script defer src="./pwa.js?v=6"></script>
+  <script type="module" src="./app.js"></script>
+  <script defer src="./pwa.js"></script>
 </body>
 </html>

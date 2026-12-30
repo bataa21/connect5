@@ -1,13 +1,17 @@
-const CACHE_NAME = 'connect5-v6'; // bump when assets change
+// service-worker.js
+const CACHE_NAME = 'connect5-v8';
+
+// Only files that actually exist. Remove any that you don't ship.
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './move-sound.mp3',
-  './win-sound.mp3',
-  './draw-sound.mp3',
+  './app.js',
+  './pwa.js',
+  // './move-sound.mp3',
+  // './win-sound.mp3',
+  // './draw-sound.mp3',
 
-  // Icons & favicons
   './icons/icon-512.png',
   './icons/icon-384.png',
   './icons/icon-256.png',
@@ -17,7 +21,6 @@ const ASSETS = [
   './icons/favicon-16.png',
   './icons/favicon.ico',
 
-  // iOS splash (portrait)
   './splash/iphone-1290x2796.png',
   './splash/iphone-1179x2556.png',
   './splash/iphone-1170x2532.png',
@@ -33,42 +36,63 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
-  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((c) =>
+      // Use allSettled so a missing file does NOT break the whole install
+      Promise.allSettled(
+        ASSETS.map((url) =>
+          c.add(url).catch((e) => console.warn('[SW] skip asset', url, e))
+        )
+      )
+    ).then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.map((k) => (k === CACHE_NAME ? null : caches.delete(k))))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => (k === CACHE_NAME ? null : caches.delete(k)))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Cache-first for same-origin; network-first with cache-fallback for cross-origin
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method !== 'GET') return;
+
   const url = new URL(req.url);
 
+  // Same-origin → cache-first with network fallback
   if (url.origin === location.origin) {
     event.respondWith(
-      caches.match(req).then((cached) =>
-        cached ||
-        fetch(req).then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
           return res;
-        }).catch(() => caches.match('./index.html'))
-      )
+        }).catch(() => {
+          // Offline fallback for navigations
+          if (req.mode === 'navigate') {
+            return caches.match('./index.html') || caches.match('./');
+          }
+          return Response.error();
+        });
+      })
     );
-  } else {
-    event.respondWith(
-      fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-        return res;
-      }).catch(() => caches.match(req))
-    );
+    return;
   }
+
+  // Cross-origin → network-first, cache fallback
+  event.respondWith(
+    fetch(req).then((res) => {
+      if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    }).catch(() => caches.match(req).then((c) => c || Response.error()))
+  );
 });
